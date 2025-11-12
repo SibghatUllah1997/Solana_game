@@ -1,0 +1,413 @@
+{
+	"info": {
+		"_postman_id": "82c2f5d9-01fe-4d0b-a21b-d0b030877224",
+		"name": "RYT Game",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+		"_exporter_id": "21799877"
+	},
+	"item": [
+		{
+			"name": "server-check",
+			"protocolProfileBehavior": {
+				"disableBodyPruning": true
+			},
+			"request": {
+				"auth": {
+					"type": "bearer",
+					"bearer": [
+						{
+							"key": "token",
+							"value": "",
+							"type": "string"
+						}
+					]
+				},
+				"method": "GET",
+				"header": [],
+				"body": {
+					"mode": "raw",
+					"raw": "",
+					"options": {
+						"raw": {
+							"language": "json"
+						}
+					}
+				},
+				"url": {
+					"raw": "{{endpoint}}",
+					"host": [
+						"{{endpoint}}"
+					]
+				}
+			},
+			"response": []
+		},
+		{
+			"name": "List Images Generated",
+			"protocolProfileBehavior": {
+				"disableBodyPruning": true
+			},
+			"request": {
+				"auth": {
+					"type": "bearer",
+					"bearer": [
+						{
+							"key": "token",
+							"value": "",
+							"type": "string"
+						}
+					]
+				},
+				"method": "GET",
+				"header": [],
+				"body": {
+					"mode": "raw",
+					"raw": "",
+					"options": {
+						"raw": {
+							"language": "json"
+						}
+					}
+				},
+				"url": {
+					"raw": "{{endpoint}}/api/list-images",
+					"host": [
+						"{{endpoint}}"
+					],
+					"path": [
+						"api",
+						"list-images"
+					]
+				}
+			},
+			"response": []
+		},
+		{
+			"name": "List Metadata Generated",
+			"protocolProfileBehavior": {
+				"disableBodyPruning": true
+			},
+			"request": {
+				"auth": {
+					"type": "bearer",
+					"bearer": [
+						{
+							"key": "token",
+							"value": "",
+							"type": "string"
+						}
+					]
+				},
+				"method": "GET",
+				"header": [],
+				"body": {
+					"mode": "raw",
+					"raw": "",
+					"options": {
+						"raw": {
+							"language": "json"
+						}
+					}
+				},
+				"url": {
+					"raw": "{{endpoint}}/api/list-metadata",
+					"host": [
+						"{{endpoint}}"
+					],
+					"path": [
+						"api",
+						"list-metadata"
+					]
+				}
+			},
+			"response": []
+		},
+		{
+			"name": "Get Metadata",
+			"protocolProfileBehavior": {
+				"disableBodyPruning": true
+			},
+			"request": {
+				"auth": {
+					"type": "bearer",
+					"bearer": [
+						{
+							"key": "token",
+							"value": "",
+							"type": "string"
+						}
+					]
+				},
+				"method": "GET",
+				"header": [],
+				"body": {
+					"mode": "raw",
+					"raw": "",
+					"options": {
+						"raw": {
+							"language": "json"
+						}
+					}
+				},
+				"url": {
+					"raw": "{{endpoint}}/public/data/1000.json",
+					"host": [
+						"{{endpoint}}"
+					],
+					"path": [
+						"public",
+						"data",
+						"1000.json"
+					]
+				}
+			},
+			"response": []
+		},
+		{
+			"name": "Image generation",
+			"request": {
+				"auth": {
+					"type": "bearer",
+					"bearer": [
+						{
+							"key": "token",
+							"value": "",
+							"type": "string"
+						}
+					]
+				},
+				"method": "POST",
+				"header": [],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n    \"prompt\": \"Hello, Dexter Morgan\"\n    \n}",
+					"options": {
+						"raw": {
+							"language": "json"
+						}
+					}
+				},
+				"url": {
+					"raw": "{{endpoint}}/api/generate-image",
+					"host": [
+						"{{endpoint}}"
+					],
+					"path": [
+						"api",
+						"generate-image"
+					]
+				}
+			},
+			"response": []
+		},
+		{
+			"name": "Save Image From URL",
+			"request": {
+				"auth": {
+					"type": "bearer",
+					"bearer": [
+						{
+							"key": "token",
+							"value": "",
+							"type": "string"
+						}
+					]
+				},
+				"method": "POST",
+				"header": [],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n    \"imageUrl\": \"http://3.141.46.165:3003/public/gen-imgs/1759235032421.png\",\n    \"tokenId\": 667\n}",
+					"options": {
+						"raw": {
+							"language": "json"
+						}
+					}
+				},
+				"url": {
+					"raw": "{{endpoint}}/api/save-image-from-url",
+					"host": [
+						"{{endpoint}}"
+					],
+					"path": [
+						"api",
+						"save-image-from-url"
+					]
+				}
+			},
+			"response": []
+		},
+		{
+			"name": "Image generation with TokenId",
+			"request": {
+				"auth": {
+					"type": "bearer",
+					"bearer": [
+						{
+							"key": "token",
+							"value": "{{authToken}}",
+							"type": "string"
+						}
+					]
+				},
+				"method": "POST",
+				"header": [],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n    \"prompt\": \"Attack on Titan team against Dexter Morgan in fierce battle\",\n    \"tokenId\": 666\n}",
+					"options": {
+						"raw": {
+							"language": "json"
+						}
+					}
+				},
+				"url": {
+					"raw": "{{endpoint}}/api/generate-image-with-tokenId",
+					"host": [
+						"{{endpoint}}"
+					],
+					"path": [
+						"api",
+						"generate-image-with-tokenId"
+					]
+				}
+			},
+			"response": []
+		},
+		{
+			"name": "Character generation with TokenId",
+			"request": {
+				"auth": {
+					"type": "bearer",
+					"bearer": [
+						{
+							"key": "token",
+							"value": "",
+							"type": "string"
+						}
+					]
+				},
+				"method": "POST",
+				"header": [],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n    \"prompt\": \"change color to light blue\",\n    \"tokenId\": 666,\n    \"profilePrompt\": \"Eren,Light,Goku\",\n    \"character\": 1\n}",
+					"options": {
+						"raw": {
+							"language": "json"
+						}
+					}
+				},
+				"url": {
+					"raw": "{{endpoint}}/api/generate-character-with-tokenId",
+					"host": [
+						"{{endpoint}}"
+					],
+					"path": [
+						"api",
+						"generate-character-with-tokenId"
+					]
+				}
+			},
+			"response": []
+		},
+		{
+			"name": "Generate Cards with tokenId",
+			"request": {
+				"auth": {
+					"type": "bearer",
+					"bearer": [
+						{
+							"key": "token",
+							"value": "",
+							"type": "string"
+						}
+					]
+				},
+				"method": "POST",
+				"header": [],
+				"body": {
+					"mode": "formdata",
+					"formdata": [
+						{
+							"key": "tokenId",
+							"value": "69420",
+							"type": "text"
+						},
+						{
+							"key": "prompt",
+							"value": "Attack on Titan Team against Dexter Morgan in fierce battle",
+							"type": "text"
+						},
+						{
+							"key": "image",
+							"type": "file",
+							"src": "/Users/burraq/Downloads/images.jpg"
+						},
+						{
+							"key": "backgroundPrompt",
+							"value": "AOT EREN",
+							"type": "text"
+						},
+						{
+							"key": "view",
+							"value": "sub_folders",
+							"type": "text"
+						}
+					]
+				},
+				"url": {
+					"raw": "{{endpoint}}/api/generate-cards",
+					"host": [
+						"{{endpoint}}"
+					],
+					"path": [
+						"api",
+						"generate-cards"
+					]
+				}
+			},
+			"response": []
+		}
+	],
+	"event": [
+		{
+			"listen": "prerequest",
+			"script": {
+				"type": "text/javascript",
+				"packages": {},
+				"requests": {},
+				"exec": [
+					""
+				]
+			}
+		},
+		{
+			"listen": "test",
+			"script": {
+				"type": "text/javascript",
+				"packages": {},
+				"requests": {},
+				"exec": [
+					""
+				]
+			}
+		}
+	],
+	"variable": [
+		{
+			"key": "endpoint",
+			"value": "http://localhost:3000"
+		},
+		{
+			"key": "endpoint",
+			"value": "https://dofi-api.omerkhan.me",
+			"disabled": true
+		},
+		{
+			"key": "endpoint",
+			"value": "",
+			"disabled": true
+		}
+	]
+}
