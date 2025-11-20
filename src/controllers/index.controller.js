@@ -2,6 +2,8 @@ const fs = require("fs");
 const path = require("path");
 const { OpenAI } = require("openai");
 const decompress = require("decompress");
+// Use global FormData (Node.js 18+) to match old working version
+// const FormData = require("form-data"); // Only needed for Pinata utils
 const { uploadToPinata, uploadJSONToPinata, getIPFSUrl } = require("../utils/pinata");
 
 const DEFAULT_SELLER_FEE_BASIS_POINTS = Number(
@@ -264,12 +266,21 @@ const generateImage = async (req, res) => {
       output_format: "png",
     });
 
+    // Validate OpenAI response
+    if (!response?.data || !Array.isArray(response.data) || response.data.length === 0) {
+      throw new Error("OpenAI API returned invalid response: missing image data");
+    }
+
+    if (!response.data[0]?.b64_json) {
+      throw new Error("OpenAI API returned invalid response: missing b64_json in image data");
+    }
+
     const image_bytes = Buffer.from(response.data[0].b64_json, "base64");
     const imageName = `${Date.now()}.png`;
     
     // Upload to Pinata IPFS
     const ipfsHash = await uploadToPinata(image_bytes, imageName, {
-      tokenId: tokenId?.toString() || 'unknown',
+      type: "generated-image",
     });
     const imageUrl = getIPFSUrl(ipfsHash);
 
@@ -278,10 +289,10 @@ const generateImage = async (req, res) => {
       ipfsHash,
     });
   } catch (err) {
-    console.log(err);
+    console.error('Error in generateImage:', err);
     res
       .status(500)
-      .json({ error: "Image generation failed", message: err?.message });
+      .json({ error: "Image generation failed", message: err?.message || 'Unknown error occurred' });
   }
 };
 
@@ -309,6 +320,15 @@ const generateImageWithTokenId = async (req, res) => {
       background: "transparent",
       output_format: "png",
     });
+
+    // Validate OpenAI response
+    if (!response?.data || !Array.isArray(response.data) || response.data.length === 0) {
+      throw new Error("OpenAI API returned invalid response: missing image data");
+    }
+
+    if (!response.data[0]?.b64_json) {
+      throw new Error("OpenAI API returned invalid response: missing b64_json in image data");
+    }
 
     const image_bytes = Buffer.from(response.data[0].b64_json, "base64");
     const imageName = `${Date.now()}-${tokenId}.png`;
@@ -456,7 +476,7 @@ const generateCharacterWithTokenId = async (req, res) => {
     return res.status(400).json({ error: "TokenId is required" });
   }
 
-  if (character != 1 && character != 2) {
+  if (character !== 1 && character !== 2) {
     return res
       .status(400)
       .json({ error: "character is required and either should be 1 or 2" });
@@ -468,24 +488,50 @@ const generateCharacterWithTokenId = async (req, res) => {
     const formData = new FormData();
     formData.append("prompt", prompt);
     formData.append("character", character);
-    formData.append("key", "Z6gWX62pmQHppFo36t1rjEC4");
+    // Use environment variable for Python sprite API key
+    const PYTHON_SPRITE_API_KEY = process.env.PYTHON_SPRITE_API_KEY || "";
+    if (PYTHON_SPRITE_API_KEY) {
+      formData.append("key", PYTHON_SPRITE_API_KEY);
+    }
 
     const responseP = openai.images.generate({
       model: "gpt-image-1",
       prompt: profilePrompt + preference,
       n,
-      size,
+      size,     
       background: "transparent",
       output_format: "png",
     });
 
     // Use environment variable for Python sprite generation service, or disable if not available
-    const PYTHON_SPRITE_SERVICE = process.env.PYTHON_SPRITE_SERVICE || null;
-    const apiResponseP = PYTHON_SPRITE_SERVICE 
-      ? fetch(`${PYTHON_SPRITE_SERVICE}/generate`, {
-      method: "POST",
-      body: formData,
+    let PYTHON_SPRITE_SERVICE = process.env.PYTHON_SPRITE_SERVICE || null;
+    
+    // Normalize URL - handle both with and without /generate
+    if (PYTHON_SPRITE_SERVICE) {
+      PYTHON_SPRITE_SERVICE = PYTHON_SPRITE_SERVICE.trim().replace(/\/generate\/?$/, '');
+    }
+    
+    // Create fetch promise with timeout
+    const createFetchWithTimeout = (url, options, timeout = 30000) => {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), timeout);
+      
+      return fetch(url, { ...options, signal: controller.signal })
+        .then(response => {
+          clearTimeout(timeoutId);
+          return response;
         })
+        .catch(error => {
+          clearTimeout(timeoutId);
+          throw error;
+        });
+    };
+
+    const apiResponseP = PYTHON_SPRITE_SERVICE 
+      ? createFetchWithTimeout(`${PYTHON_SPRITE_SERVICE}/generate`, {
+          method: "POST",
+          body: formData,
+        }, 30000)
       : Promise.resolve({ ok: false, json: () => Promise.resolve({ error: "Sprite service not configured" }) });
 
     console.log("calling openapi for image and python server for sprits");
@@ -494,13 +540,53 @@ const generateCharacterWithTokenId = async (req, res) => {
       apiResponseP,
     ]);
 
-    const apiResult = await apiResponse.json();
+    // Validate OpenAI response
+    if (!response?.data || !Array.isArray(response.data) || response.data.length === 0) {
+      throw new Error("OpenAI API returned invalid response: missing image data");
+    }
+
+    if (!response.data[0]?.b64_json) {
+      throw new Error("OpenAI API returned invalid response: missing b64_json in image data");
+    }
+
+    // Handle Python service response
+    let apiResult;
+    try {
+      if (!apiResponse.ok) {
+        const errorText = await apiResponse.text().catch(() => 'Unknown error');
+        throw new Error(`Python sprite service error: ${apiResponse.status} ${errorText}`);
+      }
+      apiResult = await apiResponse.json();
+    } catch (fetchError) {
+      // If Python service fails, log error but continue with OpenAI image
+      console.warn('Python sprite service failed:', fetchError.message);
+      if (fetchError.name === 'AbortError') {
+        throw new Error("Python sprite service timeout - request took too long");
+      }
+      if (fetchError.code === 'ECONNREFUSED' || fetchError.message.includes('ECONNREFUSED')) {
+        throw new Error("Python sprite service is not available. Please ensure PYTHON_SPRITE_SERVICE is running.");
+      }
+      throw fetchError;
+    }
 
     if (!apiResult.download_url) {
       return res
         .status(400)
-        .json({ error: "Error editing image", message: apiResult?.error });
+        .json({ 
+          error: "Error editing image", 
+          message: apiResult?.error || apiResult?.message || "Python service did not return download URL" 
+        });
     }
+
+    if (!apiResult.filename) {
+      return res
+        .status(400)
+        .json({ 
+          error: "Error editing image", 
+          message: "Python service response missing filename" 
+        });
+    }
+
     const zipFileNameDir = apiResult.filename.split(".")[0];
 
     // Download the zip file from the download_url
@@ -532,6 +618,7 @@ const generateCharacterWithTokenId = async (req, res) => {
     // Optionally, remove the zip file after extraction
     fs.unlinkSync(zipTempPath);
 
+    // Response already validated above
     const image_bytes = Buffer.from(response.data[0].b64_json, "base64");
     const imageName = `${Date.now()}.png`;
     const imageDir = path.join(
@@ -657,12 +744,22 @@ const generateCards = async (req, res) => {
   }
 
   try {
+    console.log('Starting generateCards with:', { tokenId, prompt, backgroundPrompt, view, hasFile: !!file });
+    
     const formData = new FormData();
 
     if (file) {
-      const fileBuffer = fs.readFileSync(file.path);
-      const blob = new Blob([fileBuffer], { type: file.mimetype });
-      formData.append("image", blob, file.originalname);
+      try {
+        const fileBuffer = fs.readFileSync(file.path);
+        console.log('File read successfully, size:', fileBuffer.length);
+        // Use Blob with global FormData (matches old working version)
+        const blob = new Blob([fileBuffer], { type: file.mimetype });
+        formData.append("image", blob, file.originalname);
+        console.log('Image appended to formData');
+      } catch (fileError) {
+        console.error('Error reading file:', fileError);
+        throw new Error(`Failed to read file: ${fileError.message}`);
+      }
     }
     if (prompt) {
       formData.append("prompt", prompt);
@@ -673,33 +770,121 @@ const generateCards = async (req, res) => {
     if (view) {
       formData.append("view", view);
     }
-    console.log({image: formData.get("image"), prompt: formData.get("prompt"), background_prompt: formData.get("background_prompt"), view: formData.get("view")})
-
-    // Use environment variable for Python card generation service, or disable if not available
-    const PYTHON_CARD_SERVICE = process.env.PYTHON_CARD_SERVICE || null;
-    if (!PYTHON_CARD_SERVICE) {
-      return res.status(500).json({ error: "Card generation service not configured. Set PYTHON_CARD_SERVICE environment variable." });
-    }
-    const apiResponse = await fetch(`${PYTHON_CARD_SERVICE}/generate`, {
-      method: "POST",
-      body: formData,
+    console.log('FormData prepared, fields:', { 
+      hasImage: !!formData.get("image"), 
+      prompt: formData.get("prompt"), 
+      background_prompt: formData.get("background_prompt"), 
+      view: formData.get("view") 
     });
 
-    const apiResult = await apiResponse.json();
+    // Use environment variable for Python card generation service, or disable if not available
+    let PYTHON_CARD_SERVICE = process.env.PYTHON_CARD_SERVICE || null;
+    if (!PYTHON_CARD_SERVICE) {
+      console.error('PYTHON_CARD_SERVICE not configured');
+      return res.status(500).json({ error: "Card generation service not configured. Set PYTHON_CARD_SERVICE environment variable." });
+    }
 
-    console.log(apiResult.download_url)
-    if (!apiResult.download_url) {
-      console.log(apiResult);
-      console.log(apiResult.detail[0]);
-      return res.status(400).json({
-        error: "Error editing image",
-        message: apiResult?.error ?? apiResult?.message,
+    // Normalize URL - handle both with and without /generate
+    PYTHON_CARD_SERVICE = PYTHON_CARD_SERVICE.trim().replace(/\/generate\/?$/, '');
+    console.log('Calling Python service at:', `${PYTHON_CARD_SERVICE}/generate`);
+
+    // Create fetch with timeout to prevent hanging
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 60000); // 60 second timeout for card generation
+
+    let apiResponse;
+    try {
+      console.log('Sending request to Python service...');
+      apiResponse = await fetch(`${PYTHON_CARD_SERVICE}/generate`, {
+        method: "POST",
+        body: formData,
+        signal: controller.signal,
+      });
+      clearTimeout(timeoutId);
+      console.log('Python service response status:', apiResponse.status);
+    } catch (fetchError) {
+      clearTimeout(timeoutId);
+      console.error('Fetch error details:', {
+        name: fetchError.name,
+        message: fetchError.message,
+        code: fetchError.code,
+        stack: fetchError.stack
+      });
+      if (fetchError.name === 'AbortError') {
+        return res.status(504).json({ 
+          error: "Card generation service timeout",
+          message: "Request took too long. Please try again or check if the Python service is running."
+        });
+      }
+      if (fetchError.code === 'ECONNREFUSED' || fetchError.message.includes('ECONNREFUSED')) {
+        return res.status(503).json({ 
+          error: "Card generation service is not available",
+          message: "Please ensure PYTHON_CARD_SERVICE is running and accessible. Check your .env file and ensure the service is started."
+        });
+      }
+      throw fetchError;
+    }
+
+    // Check response status before parsing JSON
+    if (!apiResponse.ok) {
+      const errorText = await apiResponse.text().catch(() => 'Unknown error');
+      return res.status(apiResponse.status).json({
+        error: "Card generation service error",
+        message: `Service returned ${apiResponse.status}: ${errorText}`,
       });
     }
-    const zipFileNameDir = apiResult.zip_s3_key.split(".")[0].split("/")[1];
 
+    let apiResult;
+    try {
+      const responseText = await apiResponse.text();
+      console.log('Python service response text (first 500 chars):', responseText.substring(0, 500));
+      apiResult = JSON.parse(responseText);
+      console.log('Python service response parsed successfully');
+    } catch (jsonError) {
+      console.error('Error parsing JSON response:', jsonError);
+      return res.status(500).json({
+        error: "Invalid response from card generation service",
+        message: `Service did not return valid JSON: ${jsonError.message}`,
+      });
+    }
+
+    console.log('Python card service response:', apiResult.download_url);
+    
+    if (!apiResult.download_url) {
+      console.error('Python service error response:', apiResult);
+      // Match old version's error handling format
+      if (apiResult.detail && Array.isArray(apiResult.detail) && apiResult.detail[0]) {
+        console.log(apiResult.detail[0]);
+      }
+      return res.status(400).json({
+        error: "Error editing image",
+        message: apiResult?.error ?? apiResult?.message ?? apiResult?.detail?.[0]?.msg ?? "Unknown error from Python service",
+      });
+    }
+
+    // Match old version's parsing logic exactly
+    // Old version: const zipFileNameDir = apiResult.zip_s3_key.split(".")[0].split("/")[1];
+    // Old version: const zipFilename = apiResult.zip_s3_key.split(".")[0].split("/")[0];
+    if (!apiResult.zip_s3_key) {
+      return res.status(400).json({
+        error: "Invalid response from card generation service",
+        message: "Response missing zip_s3_key",
+      });
+    }
+
+    // Parse zip_s3_key safely
+    const zipKeyParts = apiResult.zip_s3_key.split(".")[0].split("/");
+    if (zipKeyParts.length < 2) {
+      console.error('Invalid zip_s3_key format:', apiResult.zip_s3_key);
+      return res.status(400).json({
+        error: "Invalid response from card generation service",
+        message: `zip_s3_key has invalid format: ${apiResult.zip_s3_key}. Expected format: "prefix/folder.zip"`,
+      });
+    }
+
+    const zipFileNameDir = zipKeyParts[1];
     const zipUrl = apiResult.download_url;
-    const zipFilename = apiResult.zip_s3_key.split(".")[0].split("/")[0];
+    const zipFilename = zipKeyParts[0];
     const zipTempPath = path.join(__dirname, zipFilename);
     const genImgsDir = path.join(
       __dirname,
@@ -898,8 +1083,18 @@ const generateCards = async (req, res) => {
     }
 
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ msg: err?.message });
+    console.error('Error in generateCards:', err);
+    console.error('Error stack:', err?.stack);
+    console.error('Error details:', {
+      message: err?.message,
+      name: err?.name,
+      code: err?.code,
+    });
+    res.status(500).json({ 
+      error: "Card generation failed",
+      msg: err?.message || 'Unknown error occurred',
+      ...(process.env.NODE_ENV === 'development' && { stack: err?.stack })
+    });
   }
 };
 
